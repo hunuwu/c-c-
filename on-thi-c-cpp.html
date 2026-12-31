@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ôn thi Lập trình C/C++</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--fg:#1c1c1c;--mut:#6b6b6b;--line:#ddd;--ac:#2456d6;--ok:#d9f2de;--okb:#2e8b47;--no:#fbdede;--nob:#c23b3b}
+@media(prefers-color-scheme:dark){:root{--bg:#16171a;--card:#202227;--fg:#e8e8e8;--mut:#9a9a9a;--line:#383b42;--ac:#7ea2ff;--ok:#1d3b27;--okb:#59b874;--no:#43222a;--nob:#e06c6c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}h3{margin:12px 0 6px;font-size:15px}
+nav,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button.on,button.main{border-color:var(--ac);background:var(--ac);color:var(--bg)}
+input[type=number]{width:100px}
+textarea{width:100%;height:220px;font:13px/1.4 ui-monospace,Consolas,monospace;white-space:pre;tab-size:4}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:10px 0}
+.q,.opt,.ans{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.code{font:14px/1.45 ui-monospace,Consolas,monospace}
+.opt{display:block;width:100%;text-align:left;margin:8px 0}
+.opt.sel{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+.opt.ok{background:var(--ok);border-color:var(--okb)}.opt.no{background:var(--no);border-color:var(--nob)}
+.opt:disabled{opacity:1}
+.mut{color:var(--mut);font-size:14px}
+.chaps{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px 12px}
+.chaps label{display:flex;gap:8px;align-items:baseline}
+.chaps label.empty{opacity:.45}
+.grid{display:flex;flex-wrap:wrap;gap:4px;max-height:130px;overflow:auto}
+.grid button{min-width:42px;padding:2px 6px;font-size:13px}
+.grid button.done{border-color:var(--ac);color:var(--ac)}
+.grid button.cur{background:var(--ac);color:var(--bg)}
+</style>
+</head>
+<body>
+<main>
+<h1>Lập trình C/C++</h1>
+<nav id="nav"></nav>
+<div id="app"></div>
+</main>
+<script>
+const KEY='onthi_cpp_v1';
+const NAMES=['Giới thiệu C và chuỗi công cụ','Cấu trúc điều khiển, hàm, bố cục bộ nhớ','Mảng, chuỗi và con trỏ (1)','Con trỏ (2) và bộ nhớ động','Kiểu tự định nghĩa và thao tác bit','Nhiều tệp, tiền xử lý, thư viện, build','Con trỏ và địa chỉ (nâng cao)','Con trỏ và mảng','Con trỏ và const','Con trỏ hàm','Macro và bộ tiền xử lý','typedef và khai báo phức hợp','struct nâng cao','union và enum'];
+const fresh=()=>({
+  chapters:[...NAMES.map((n,i)=>({id:'A'+(i+1),name:n})),...Array.from({length:10},(_,i)=>({id:'B'+(i+1),name:'C++'}))],
+  qs:[],stats:{},picked:[],session:null
+});
+let db=fresh();
+try{const s=localStorage.getItem(KEY);if(s)db={...db,...JSON.parse(s)}}catch(e){alert('Không đọc được dữ liệu đã lưu: '+e.message)}
+let saveWarned=false;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(db))}
+  catch(e){if(!saveWarned){saveWarned=true;alert('Trình duyệt không lưu được dữ liệu. Hãy mở file bằng Chrome/Edge và Xuất sao lưu trước khi đóng.')}}
+}
+
+let tab='on',importChap='A1',draft='';
+const $=s=>document.querySelector(s);
+function h(tag,props={},...kids){
+  const e=Object.assign(document.createElement(tag),props);
+  e.append(...kids.flat().filter(k=>k!=null&&k!==false));
+  return e;
+}
+const btn=(text,onclick,cls='',disabled=false)=>h('button',{textContent:text,onclick,className:cls,disabled});
+const text=(cls,s)=>h('div',{className:cls+(s.includes('\n')||/[;{}]/.test(s)?' code':''),textContent:s});
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+const byId=()=>new Map(db.qs.map(q=>[q.id,q]));
+const isWeak=id=>db.stats[id]&&db.stats[id].streak<2;
+function hash(s){let a=5381,b=52711;for(const c of s){const x=c.codePointAt(0);a=(a*33^x)>>>0;b=(b*31^x)>>>0}return a.toString(36)+b.toString(36)}
+
+/* ---------- đọc dữ liệu dán từ Excel / Google Sheets ---------- */
+function parseTSV(src){
+  const s=src.replace(/\r\n?/g,'\n'),rows=[];let row=[],i=0;
+  while(i<=s.length){
+    let cell=null;
+    if(s[i]==='"'){ // Excel chỉ bọc ngoặc kép khi ô có xuống dòng hoặc tab
+      let j=i+1,v='';
+      while(j<s.length){
+        if(s[j]==='"'){if(s[j+1]==='"'){v+='"';j+=2;continue}break}
+        v+=s[j++];
+      }
+      const after=s[j+1];
+      if(s[j]==='"'&&(after===undefined||after==='\t'||after==='\n')&&/[\n\t]/.test(v)){cell=v;i=j+1}
+    }
+    if(cell===null){let j=i;while(j<s.length&&s[j]!=='\t'&&s[j]!=='\n')j++;cell=s.slice(i,j);i=j}
+    row.push(cell.replace(/^\n+|\s+$/g,''));
+    if(s[i]!=='\t'){if(row.some(c=>c))rows.push(row);row=[]}
+    i++;
+  }
+  return rows;
+}
+function checkRows(src){
+  const good=[],bad=[];
+  parseTSV(src).forEach((r,n)=>{
+    while(r.length>5&&!r[r.length-1])r.pop();
+    if(r.length===5&&r.every(c=>c))good.push({q:r[0],a:r.slice(1)});
+    else bad.push(`Dòng ${n+1} (${r.length} cột${r.length===5?', có ô trống':''}): ${r[0].split('\n')[0].slice(0,60)}`);
+  });
+  return{good,bad};
+}
+
+/* ---------- phiên ôn / thi ---------- */
+function start(mode,ids,random){
+  if(!ids.length)return alert('Không có câu nào. Hãy chọn chương đã có câu hỏi.');
+  if(random)shuffle(ids);
+  db.session={mode,ids,i:0,order:{},ans:{},done:false};
+  tab='run';save();render();
+}
+const pool=()=>{ // theo thứ tự chương, trong chương theo thứ tự import
+  return db.chapters.filter(c=>db.picked.includes(c.id)).flatMap(c=>db.qs.filter(q=>q.ch===c.id).map(q=>q.id));
+};
+function record(id,right){
+  const s=db.stats[id];
+  if(!right)db.stats[id]={wrong:(s?s.wrong:0)+1,streak:0};
+  else if(s)s.streak++;
+}
+function choose(k){
+  const S=db.session,id=S.ids[S.i];
+  if(S.done||(S.mode==='on'&&id in S.ans))return;
+  S.ans[id]=k; // k = chỉ số gốc, 0 là đáp án đúng
+  if(S.mode==='on')record(id,k===0);
+  save();render();
+}
+function go(i){const S=db.session;S.i=Math.max(0,Math.min(S.ids.length-1,i));save();render()}
+function submit(){
+  const S=db.session,left=S.ids.filter(id=>!(id in S.ans)).length;
+  if(left&&!confirm(`Còn ${left} câu chưa làm. Vẫn nộp?`))return;
+  S.done=true;
+  for(const id in S.ans)record(id,S.ans[id]===0);
+  save();render();scrollTo(0,0);
+}
+
+function delChapter(id,n){
+  if(!confirm(`Xoá hẳn chương ${id}`+(n?`, gồm ${n} câu và lịch sử sai của chúng`:'')+'?'))return;
+  for(const q of db.qs)if(q.ch===id)delete db.stats[q.id];
+  db.chapters=db.chapters.filter(c=>c.id!==id);
+  db.qs=db.qs.filter(q=>q.ch!==id);
+  db.picked=db.picked.filter(x=>x!==id);
+  db.session=null;save();render();
+}
+
+/* ---------- giao diện ---------- */
+function chapterPicker(){
+  const count=id=>db.qs.filter(q=>q.ch===id).length;
+  const set=ids=>{db.picked=ids;save();render()};
+  const withQ=db.chapters.filter(c=>count(c.id)).map(c=>c.id);
+  return h('div',{className:'card'},
+    h('div',{className:'row'},
+      btn('Chọn tất cả',()=>set(withQ)),
+      btn('Tất cả C (A)',()=>set(withQ.filter(i=>i[0]==='A'))),
+      btn('Tất cả C++ (B)',()=>set(withQ.filter(i=>i[0]==='B'))),
+      btn('Bỏ chọn',()=>set([]))),
+    h('div',{className:'chaps'},db.chapters.map(c=>{
+      const n=count(c.id);
+      return h('label',{className:n?'':'empty'},
+        h('input',{type:'checkbox',checked:db.picked.includes(c.id),onchange:e=>set(e.target.checked?[...db.picked,c.id]:db.picked.filter(x=>x!==c.id))}),
+        `${c.id}. ${c.name} (${n})`);
+    })));
+}
+function resume(){
+  const S=db.session;
+  if(!S||S.done)return null;
+  return h('div',{className:'card row'},
+    `Đang dở: ${S.mode==='on'?'ôn':'thi'} câu ${S.i+1}/${S.ids.length}`,
+    btn('Làm tiếp',()=>{tab='run';render()},'main'));
+}
+const views={
+  on(){
+    const n=pool().length;
+    return[resume(),chapterPicker(),h('div',{className:'row'},
+      h('b',{textContent:`${n} câu`}),
+      btn('Ôn theo thứ tự',()=>start('on',pool()),'main'),
+      btn('Ôn xáo ngẫu nhiên',()=>start('on',pool(),true),'main'))];
+  },
+  thi(){
+    const n=pool().length;
+    const num=h('input',{type:'number',min:1,placeholder:'tất cả'});
+    return[resume(),chapterPicker(),h('div',{className:'row'},
+      h('b',{textContent:`${n} câu`}),'Số câu thi:',num,
+      btn('Bắt đầu thi',()=>{const ids=shuffle(pool());start('thi',num.value>0?ids.slice(0,+num.value):ids)},'main'))];
+  },
+  sai(){
+    const weak=db.qs.filter(q=>isWeak(q.id)),ever=db.qs.filter(q=>db.stats[q.id]);
+    const list=[...weak].sort((a,b)=>db.stats[b.id].wrong-db.stats[a.id].wrong);
+    return[
+      h('p',{textContent:`${weak.length} câu chưa thuộc · ${ever.length} câu từng sai`}),
+      h('p',{className:'mut',textContent:'Một câu được coi là đã thuộc khi trả lời đúng 2 lần liên tiếp.'}),
+      h('div',{className:'row'},
+        btn('Ôn câu chưa thuộc',()=>start('on',weak.map(q=>q.id),true),'main',!weak.length),
+        btn('Ôn tất cả câu từng sai',()=>start('on',ever.map(q=>q.id),true),'',!ever.length)),
+      list.map(q=>h('div',{className:'card'},
+        h('div',{className:'mut',textContent:`${q.ch} · sai ${db.stats[q.id].wrong} lần`}),
+        text('q',q.q),h('div',{className:'mut',textContent:'Đáp án đúng:'}),text('ans',q.a[0])))];
+  },
+  nhap(){
+    if(!db.chapters.some(c=>c.id===importChap))importChap=db.chapters[0]?.id;
+    const sel=h('select',{onchange:e=>importChap=e.target.value},
+      db.chapters.map(c=>h('option',{value:c.id,textContent:`${c.id}. ${c.name}`,selected:c.id===importChap})));
+    const msg=h('div',{className:'mut'});
+    const addBtn=btn('Thêm vào chương',()=>{
+      const{good}=checkRows(area.value),have=new Set(db.qs.map(q=>q.id));let added=0;
+      for(const g of good){
+        const id=importChap+'_'+hash(g.q+'\t'+g.a.join('\t'));
+        if(!have.has(id)){db.qs.push({id,ch:importChap,...g});have.add(id);added++}
+      }
+      draft='';save();render();
+      alert(`Đã thêm ${added} câu vào ${importChap}`+(good.length-added?`, bỏ qua ${good.length-added} câu trùng.`:'.'));
+    },'main',true);
+    const check=()=>{
+      draft=area.value;
+      const{good,bad}=checkRows(draft);
+      addBtn.disabled=!good.length||!importChap;
+      msg.style.whiteSpace='pre-wrap';
+      msg.textContent=draft.trim()?`Đọc được ${good.length} câu, lỗi ${bad.length} dòng.`+(bad.length?'\n'+bad.slice(0,10).join('\n'):'')+(good.length?`\n\nXem thử câu đầu:\n${good[0].q}\n✔ ${good[0].a[0]}\n✘ ${good[0].a.slice(1).join('\n✘ ')}`:''):'';
+    };
+    const area=h('textarea',{value:draft,oninput:check,placeholder:'Copy 5 cột trong Excel rồi dán vào đây:\nCâu hỏi ⇥ Đáp án ĐÚNG ⇥ Sai ⇥ Sai ⇥ Sai\n(không copy dòng tiêu đề)'});
+    const id=h('input',{placeholder:'Mã (vd A15)',size:10}),name=h('input',{placeholder:'Tên chương'});
+    const file=h('input',{type:'file',accept:'.json',onchange:async e=>{
+      try{
+        const d=JSON.parse(await e.target.files[0].text());
+        if(!Array.isArray(d.qs)||!Array.isArray(d.chapters))throw Error('không phải file sao lưu');
+        if(!confirm(`Thay toàn bộ dữ liệu hiện tại bằng bản sao lưu (${d.qs.length} câu)?`))return;
+        db={...fresh(),...d};save();render();
+      }catch(err){alert('Không đọc được file: '+err.message)}
+    }});
+    setTimeout(check);
+    return[
+      h('div',{className:'card'},h('h3',{textContent:'Nhập câu hỏi'}),h('div',{className:'row'},'Chương:',sel),area,msg,h('div',{className:'row'},addBtn)),
+      h('div',{className:'card'},h('h3',{textContent:'Thêm chương mới'}),h('div',{className:'row'},id,name,btn('Thêm',()=>{
+        const v=id.value.trim().toUpperCase();
+        if(!v)return alert('Nhập mã chương.');
+        if(db.chapters.some(c=>c.id===v))return alert('Mã này đã có.');
+        db.chapters.push({id:v,name:name.value.trim()||v});importChap=v;save();render();
+      }))),
+      h('div',{className:'card'},h('h3',{textContent:`Ngân hàng: ${db.qs.length} câu`}),
+        db.chapters.map(c=>{
+          const n=db.qs.filter(q=>q.ch===c.id).length;
+          return h('div',{className:'row'},`${c.id}. ${c.name}: ${n} câu`,
+            n?btn('Xoá câu',()=>{
+              if(!confirm(`Xoá ${n} câu của ${c.id}?`))return;
+              db.qs=db.qs.filter(q=>q.ch!==c.id);db.session=null;save();render();
+            }):null,
+            btn('Xoá chương',()=>delChapter(c.id,n)));
+        })),
+      h('div',{className:'card'},h('h3',{textContent:'Sao lưu (câu hỏi + lịch sử sai)'}),
+        h('div',{className:'row'},btn('Xuất sao lưu',()=>{
+          const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify({...db,session:null})],{type:'application/json'})),download:'sao-luu-on-thi-'+new Date().toLocaleDateString('sv')+'.json'});
+          a.click();URL.revokeObjectURL(a.href);
+        }),'Khôi phục:',file))];
+  },
+  run(){
+    const S=db.session,map=byId();
+    if(!S)return[];
+    if(S.done){
+      const right=S.ids.filter(id=>S.ans[id]===0).length,miss=S.ids.filter(id=>S.ans[id]!==0);
+      return[h('div',{className:'card'},h('h3',{textContent:`Kết quả: ${right}/${S.ids.length} đúng (${(right*10/S.ids.length).toFixed(2)} điểm)`}),
+        h('div',{className:'row'},btn('Thi lại các câu sai / bỏ trống',()=>start('on',[...miss],true),'main',!miss.length))),
+        miss.map(id=>{const q=map.get(id);return h('div',{className:'card'},
+          h('div',{className:'mut',textContent:`Câu ${S.ids.indexOf(id)+1} · ${q.ch}`}),text('q',q.q),
+          h('div',{className:'mut',textContent:'Bạn chọn:'}),id in S.ans?text('ans opt no',q.a[S.ans[id]]):h('div',{textContent:'(bỏ trống)'}),
+          h('div',{className:'mut',textContent:'Đúng:'}),text('ans opt ok',q.a[0]))})];
+    }
+    const id=S.ids[S.i],q=map.get(id);
+    const order=S.order[id]||(S.order[id]=shuffle([0,1,2,3]),save(),S.order[id]);
+    const picked=S.ans[id],shown=S.mode==='on'&&picked!==undefined;
+    const last=S.i===S.ids.length-1;
+    return[
+      h('div',{className:'row mut'},`${S.mode==='on'?'Ôn':'Thi'} · Câu ${S.i+1}/${S.ids.length} · ${q.ch} · đã làm ${Object.keys(S.ans).length}`+(S.mode==='on'?` · đúng ${Object.values(S.ans).filter(v=>v===0).length}`:'')),
+      h('div',{className:'card'},text('q',q.q),order.map((k,n)=>{
+        const cls=shown?(k===0?'ok':k===picked?'no':''):(k===picked?'sel':'');
+        const t=q.a[k];
+        return h('button',{className:'opt '+cls+(/[;{}\n]/.test(t)?' code':''),disabled:shown,textContent:'ABCD'[n]+'.  '+t,onclick:()=>choose(k)});
+      })),
+      h('div',{className:'row'},btn('← Trước',()=>go(S.i-1),'',!S.i),btn('Sau →',()=>go(S.i+1),'main',last),
+        S.mode==='thi'?btn('Nộp bài',submit):null,
+        h('span',{className:'mut',textContent:'Phím: 1–4 hoặc A–D, ← →, Enter'})),
+      S.mode==='thi'?h('div',{className:'grid'},S.ids.map((x,i)=>btn(i+1,()=>go(i),i===S.i?'cur':x in S.ans?'done':''))):null];
+  }
+};
+function render(){
+  $('#nav').replaceChildren(...[['on','Ôn'],['thi','Thi'],['sai',`Câu sai (${db.qs.filter(q=>isWeak(q.id)).length})`],['nhap','Nhập câu hỏi']]
+    .map(([k,t])=>btn(t,()=>{tab=k;render()},tab===k?'on':'')));
+  $('#app').replaceChildren(...views[tab]().flat().filter(Boolean));
+}
+document.addEventListener('keydown',e=>{
+  if(tab!=='run'||!db.session||db.session.done||e.ctrlKey||e.metaKey||e.altKey)return;
+  const S=db.session,k=e.key.toLowerCase();
+  let n='1234'.indexOf(k);if(n<0)n='abcd'.indexOf(k);
+  if(k.length===1&&n>=0)choose(S.order[S.ids[S.i]][n]);
+  else if(k==='arrowright'||k==='enter'){e.preventDefault();go(S.i+1)}
+  else if(k==='arrowleft')go(S.i-1);
+});
+if(!db.qs.length)tab='nhap';
+render();
+</script>
+</body>
+</html>
